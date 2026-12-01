@@ -1974,7 +1974,13 @@ function drawWall(c, room, wi, o) {
     if (it) {
       const b = itemBox(it), cz = it.kind === 'op' ? (b.z0 + b.z1) / 2 : zc(it), cu = it.kind === 'op' ? it.u : it.u;
       const ac = { color: P.sel, tcolor: P.sel, size: 8 };
-      if (it.kind === 'pt') {
+      if (it.kind === 'pt' && it.type === 'coringa') {
+        const xl = it.u - it.w / 2, xr = it.u + it.w / 2, zb = it.z - it.h / 2, zt = it.z + it.h / 2;
+        dimLine(c, [0, cz], [xl, cz], [0, -1], 0, fmt(xl), Object.assign({ src: it.src }, ac));
+        dimLine(c, [xr, cz], [L, cz], [0, -1], 0, fmt(L - xr), ac);
+        if (zb > 1) dimLine(c, [it.u, 0], [it.u, zb], [1, 0], 0, fmt(zb), ac);
+        if (H - zt > 1) dimLine(c, [it.u, zt], [it.u, H], [1, 0], 0, fmt(H - zt), ac);
+      } else if (it.kind === 'pt') {
         dimLine(c, [0, cz], [it.u, cz], [0, -1], 0, fmt(it.u), Object.assign({ src: it.src }, ac));
         dimLine(c, [it.u, cz], [L, cz], [0, -1], 0, fmt(L - it.u), ac);
         dimLine(c, [it.u, 0], [it.u, it.zb ? it.z : cz], [1, 0], 0, fmt(it.z), ac);

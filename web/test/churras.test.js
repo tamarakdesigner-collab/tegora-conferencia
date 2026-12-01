@@ -16,4 +16,4 @@ await p.click('button[data-act=libCat][data-v=cor]');await p.click('button[data-
 console.log(await p.evaluate(()=>JSON.stringify(R().items.map(i=>[i.name,i.z,i.h,i.d,i.ch]))));
 console.log('fields',await p.locator('input').evaluateAll(e=>e.map(x=>x.value)).then(a=>a.slice(0,8)));
 await p.screenshot({path:'out/c1.png'});
-console.log(errs.length?errs:'no errors');await b.close();})();
+console.log('texts',await p.evaluate(()=>[...document.querySelectorAll('#stage text')].map(t=>t.textContent).join(' ')));console.log(errs.length?errs:'no errors');await b.close();})();
