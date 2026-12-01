@@ -1150,7 +1150,7 @@ function onMove(e) {
   }
   if (drag.kind === 'corner') {
     const rr = JSON.parse(drag.room0), t = [rnd(w[0], 10), rnd(w[1], 10)];
-    if (moveCorner(rr, drag.k, t)) { S.cc != null && Object.assign(room, rr); drag.okMoved = true; }
+    if (moveCorner(rr, drag.k, t)) { S.cc != null && Object.assign(room, rr); drag.okMoved = true; } else if (moveCorner.msg && !drag.warned) { drag.warned = true; toast(moveCorner.msg); }
     renderStage(); return;
   }
   if (drag.kind === 'item') {
