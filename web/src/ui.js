@@ -182,6 +182,7 @@ function panelPlan() {
   const ops = room.items.filter(x => x.kind === 'op').sort((a, b) => (a.wall - b.wall) || (a.u - b.u));
   let h = '';
   h += `<h3>Parede</h3><div class="card">${wallChips()}<div class="row" style="margin-top:10px">${fld('Comprimento da parede ' + wnum(room, i), g.L, 'wallLen', { i }, { meas: true, badge: srcBadge(wallSrc(room, i)) })}<button class="btn sec" data-act="goWall" data-i="${i}">Ver parede →</button></div>`;
+  h += `<div class="row" style="margin-top:8px"><button class="btn sec sm" data-act="vertexAdd" data-i="${i}">Incluir vértice</button></div><p class="muted small" style="margin:4px 0 0">Segure a parede na planta e arraste para movê-la (só se as paredes ainda não têm medida).</p>`;
   h += `<div class="row" style="margin-top:8px"><button class="btn dng sm" data-act="wallDel" data-i="${i}">${UI.confirm === 'wallDel' ? 'Confirmar? apaga também os itens desta parede' : 'Excluir esta parede'}</button></div>`;
   h += `<details><summary>Espessura só desta parede</summary><div class="row">${fld('Espessura da parede ' + wnum(room, i), wallT(room, i), 'wallT', { i }, { meas: true })}</div></details>`;
   h += `<details><summary>Pilar ou recuo nesta parede</summary><div class="row" data-form="notch">${sel('Tipo', 'noop', [['pilar', 'Pilar (avança)'], ['recuo', 'Recuo (entra)']], 'pilar', { f: 'type' })}${fld('Início (da esq.)', 500, 'noop', { f: 'u0' }, { meas: true })}${fld('Largura', 400, 'noop', { f: 'w' }, { meas: true })}${fld('Profundidade', 200, 'noop', { f: 'd' }, { meas: true })}<button class="btn sec sm" data-act="notch">Aplicar</button></div></details></div>`;
@@ -189,7 +190,7 @@ function panelPlan() {
   h += `<div class="card"><div class="row">${fld('Nome do ambiente', room.name, 'roomName', {}, { txt: true })}${fld('Pé-direito', room.H, 'roomH', {}, { meas: true, badge: srcBadge(room.Hsrc) })}</div></div>`;
   if (UI.selCorner != null && UI.selCorner < room.pts.length) {
     const n = room.pts.length, k = UI.selCorner;
-    h += `<div class="card"><b>Canto ${k + 1}</b> · encontro das paredes ${wnum(room, (k + n - 1) % n)} e ${wnum(room, k)}<p class="muted small" style="margin:4px 0 0">Arraste o ponto na planta para reposicionar. As paredes vizinhas acompanham e continuam em esquadro.</p></div>`;
+    h += `<div class="card"><b>Canto ${k + 1}</b> · encontro das paredes ${wnum(room, (k + n - 1) % n)} e ${wnum(room, k)}<p class="muted small" style="margin:4px 0 0">Arraste o ponto para reposicionar (as vizinhas acompanham em esquadro). <b>Segure</b> a bolinha por meio segundo para mover só ela, sem mexer na outra ponta das paredes (só se as paredes ainda não têm medida).</p><div class="row" style="margin-top:8px"><label class="fld"><span>Ângulo interno</span><div class="in"><input type="text" inputmode="decimal" autocomplete="off" value="${Math.round(vertexAngle(room, k) * 10) / 10}" data-act="vAngle" data-k="${k}"><span style="padding:0 8px">°</span></div></label></div></div>`;
   }
   { const dl = room.pts.map((_, k) => k).filter(k => wdel(room, k)); if (dl.length) h += `<h3>Trechos sem parede</h3><div class="card"><p class="muted small" style="margin:0 0 8px">Linha tracejada na planta: só fecha o piso, sem parede.</p><div class="row">${dl.map(k => `<button class="btn sec sm" data-act="wallRestore" data-i="${k}">Restaurar trecho ${k + 1}</button>`).join('')}</div></div>`; }
   h += `<h3>Resumo</h3><div class="card">${summaryHtml(room)}</div>`;
@@ -670,6 +671,8 @@ const A = {
     if (!names.length) { toast('Digite ou toque nos nomes dos ambientes.'); return; }
     tryMut(() => { for (const n of names) CL().rooms.push(newRoom(n, 0, 0, 2700)); });
   },
+  vertexAdd(el) { tryMut(() => { const r = R(), res = insertVertex(r, +el.dataset.i); if (!res.ok) return res; UI.selCorner = res.k; S.wall = +el.dataset.i; UI.uv = null; }); if (UI.lastOk) toast('Vértice incluído no meio da parede. Arraste a bolinha para dar o novo ângulo.'); },
+  vAngle(el) { const v = parseFloat(String(el.value).replace(',', '.')); if (!isFinite(v)) { renderPanel(); return; } tryMut(() => setVertexAngle(R(), +el.dataset.k, v)); },
   unlock(el) { const r = R(); if (r.lk) delete r.lk[el.dataset.k]; persist(); renderAll(); },
   roomOpen(el) {
     if (UI.lpFlag) { UI.lpFlag = false; return; } S.cur = +el.dataset.i; S.wall = 0; UI.strokes = []; UI.selCorner = null; UI.sheet = 'min'; UI.tab = 'plan'; UI.view = 'work'; UI.tab = 'plan'; UI.sel = UI.selCeil = UI.selAnn = UI.selDrain = UI.selPhoto = null; UI.uv = null; undoStack = []; persist(); renderAll(); },
@@ -1065,6 +1068,25 @@ function onDown(e) {
   drag = { px, py, moved: false, kind: 'pan', id, v0: v, w0: w, snap: null };
   const room = R();
   if (room.locked) { if (id && /^(c:|r:|i:|f:|b:)/.test(id)) toast('Ambiente bloqueado.'); return; }
+  if (UI.tab === 'plan' && id && (id.startsWith('w:') || id.startsWith('c:'))) {
+    const d0 = drag;
+    d0.hold = setTimeout(() => {
+      if (drag !== d0 || d0.moved || !hasWalls(R())) return;
+      const rm = R(), n = rm.pts.length;
+      if (id.startsWith('w:')) {
+        const wi = +id.slice(2);
+        if (wdel(rm, wi)) return;
+        if ([(wi + n - 1) % n, wi, (wi + 1) % n].some(x => !wdel(rm, x) && wallMeasured(rm, x))) { toast(measuredMsg); return; }
+        d0.kind = 'wallmove'; d0.wi = wi; S.wall = wi; d0.room0 = JSON.stringify(rm); d0.snap = JSON.stringify(S); toast('Arraste para mover a parede.');
+      } else {
+        const k = +id.slice(2), pr = (k + n - 1) % n;
+        if ((!wdel(rm, pr) && wallMeasured(rm, pr)) || (!wdel(rm, k) && wallMeasured(rm, k))) { toast(measuredMsg); return; }
+        d0.kind = 'cornerfree'; d0.k = k; UI.selCorner = k; d0.room0 = JSON.stringify(rm); d0.snap = JSON.stringify(S); toast('Arraste para mover só este vértice.');
+      }
+      try { navigator.vibrate && navigator.vibrate(25); } catch (e) { }
+      renderStage();
+    }, 450);
+  }
   if (UI.tab === 'plan' && !hasWalls(room)) { drag.kind = 'trace'; UI.stroke = [w]; return; }
   if (UI.tab === 'plan' && id && id.startsWith('c:')) {
     UI.selCorner = +id.slice(2); openSheet(); drag.kind = 'corner'; drag.k = UI.selCorner; drag.snap = JSON.stringify(S); drag.room0 = JSON.stringify(room); renderPanel(); renderStage();
@@ -1115,6 +1137,16 @@ function onMove(e) {
   const w = curView().inv(px, py);
   if (drag.kind === 'ctrace' || drag.kind === 'btrace') { const l = UI.cstroke[UI.cstroke.length - 1]; if (Math.hypot(w[0] - l[0], w[1] - l[1]) > 4 / curView().s) UI.cstroke.push(w); renderStage(); return; }
   if (drag.kind === 'trace') { const l = UI.stroke[UI.stroke.length - 1]; if (Math.hypot(w[0] - l[0], w[1] - l[1]) > 4 / curView().s) UI.stroke.push(w); renderStage(); return; }
+  if (drag.kind === 'wallmove') {
+    const rr = JSON.parse(drag.room0), g = wallGeom(rr, drag.wi), sh = (w[0] - drag.w0[0]) * g.nin[0] + (w[1] - drag.w0[1]) * g.nin[1];
+    if (moveWallParallel(rr, drag.wi, rnd(sh, 10)).ok) { Object.assign(room, rr); drag.okMoved = true; }
+    renderStage(); return;
+  }
+  if (drag.kind === 'cornerfree') {
+    const rr = JSON.parse(drag.room0);
+    if (moveVertexFree(rr, drag.k, [rnd(w[0], 10), rnd(w[1], 10)]).ok) { Object.assign(room, rr); drag.okMoved = true; }
+    renderStage(); return;
+  }
   if (drag.kind === 'corner') {
     const rr = JSON.parse(drag.room0), t = [rnd(w[0], 10), rnd(w[1], 10)];
     if (moveCorner(rr, drag.k, t)) { S.cc != null && Object.assign(room, rr); drag.okMoved = true; }
@@ -1153,6 +1185,7 @@ function onMove(e) {
 }
 function onUp(e) {
   ptrs.delete(e.pointerId);
+  if (drag && drag.hold) { clearTimeout(drag.hold); drag.hold = null; }
   if (pinch) { if (ptrs.size < 2) pinch = null; if (!ptrs.size) drag = null; return; }
   const d = drag; drag = null;
   if (!d) return;
@@ -1191,6 +1224,7 @@ function onUp(e) {
     }
     renderAll(); return;
   }
+  if (d.kind === 'wallmove' || d.kind === 'cornerfree') { if (d.moved && d.okMoved) { pushUndo(d.snap); persist(); } renderAll(); return; }
   if (d.kind === 'corner') { if (d.moved && d.okMoved) { pushUndo(d.snap); persist(); } renderAll(); return; }
   if (d.kind === 'tapWall' && !d.moved) { S.wall = +d.id.slice(2); UI.sheet = (UI.sheet && UI.sheet !== 'min') ? UI.sheet : 'peek'; persist(); renderAll(); return; }
   if (d.kind === 'pan' && !d.moved) {

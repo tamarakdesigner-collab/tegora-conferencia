@@ -195,6 +195,7 @@ function drawPlan(c, room, o) {
     G.poly(cxp, { fill: P.paper, stroke: col, w: 1.3 * K });
   }
   drawDrains(c, room, o);
+  if (c.hit) for (let i = 0; i < n; i++) { if (wdel(room, i)) continue; const g = wallGeom(room, i); G.hitLine(...dev(c, g.A), ...dev(c, g.B), 'w:' + i, 18); }
   if (o.corners && c.hit && !o.mini) {
     LY(c, 'TG_ROTULOS');
     room.pts.forEach((p, k) => {
@@ -211,7 +212,6 @@ function drawPlan(c, room, o) {
   for (let i = 0; i < n; i++) {
     if (wdel(room, i)) continue;
     const g = wallGeom(room, i);
-    if (c.hit) G.hitLine(...dev(c, g.A), ...dev(c, g.B), 'w:' + i, 18);
     if (o.mini) continue;
     const mid = [g.A[0] + g.d[0] * g.L / 2 + g.nin[0] * 15 * K / v.s, g.A[1] + g.d[1] * g.L / 2 + g.nin[1] * 15 * K / v.s];
     const m = dev(c, mid);

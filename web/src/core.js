@@ -293,6 +293,117 @@ function addNotch(room, i, u0, width, depth) {
   return { ok: true };
 }
 
+/* parede com medida lida/informada (ou cadeado fechado) não pode ser deslocada nem ter o comprimento alterado por arraste */
+const wallMeasured = (room, i) => !!((room.wsrc && room.wsrc[i]) || (room.lk && room.lk['wallLen|i=' + i]));
+const measuredMsg = 'Há parede com medida lida ou informada. Toque no cadeado dela para liberar e depois mova.';
+
+/* incluir vértice: divide a parede i ao meio; depois a bolinha nova pode ser arrastada */
+function insertVertex(room, i) {
+  const n = room.pts.length, g = wallGeom(room, i);
+  if (wdel(room, i)) return { ok: false, msg: 'Esse trecho não tem parede.' };
+  if (g.L < 200) return { ok: false, msg: 'Parede curta demais para receber um vértice.' };
+  const L1 = g.L / 2, mid = [Math.round((g.A[0] + g.B[0]) / 2), Math.round((g.A[1] + g.B[1]) / 2)];
+  const wn0 = room.wn ? room.wn.slice() : room.pts.map((_, k) => k + 1), mx0 = Math.max(...wn0);
+  room.pts.splice(i + 1, 0, mid);
+  wn0.splice(i + 1, 0, mx0 + 1); room.wn = wn0;
+  room.wsrc.splice(i + 1, 0, null); room.wsrc[i] = null;
+  room.wt = room.wt || []; room.wt.splice(i + 1, 0, room.wt[i] || 0);
+  room.wd = room.wd || []; room.wd.splice(i + 1, 0, !!room.wd[i]);
+  for (const el of room.ceil) if (el.kind === 'room' && el.eo) el.eo.splice(i + 1, 0, el.eo[i] || 0);
+  if (room.lk) {
+    const nk = {};
+    for (const key in room.lk) {
+      const m = /^(wallLen|wallT)\|i=(\d+)$/.exec(key);
+      if (!m) { nk[key] = room.lk[key]; continue; }
+      const k = +m[2];
+      if (k < i) nk[key] = room.lk[key];
+      else if (k === i) { if (m[1] === 'wallT') { nk[key] = room.lk[key]; nk[m[1] + '|i=' + (i + 1)] = room.lk[key]; } }
+      else nk[m[1] + '|i=' + (k + 1)] = room.lk[key];
+    }
+    room.lk = nk;
+  }
+  for (const m of (room.marks || [])) {
+    if (m.wall > i) m.wall += 1;
+    else if (m.wall === i && m.o === 'v' && m.pos > L1) { m.wall = i + 1; m.pos -= L1; }
+  }
+  for (const it of room.items) {
+    if (it.wall > i) it.wall += 1;
+    else if (it.wall === i) {
+      const cc = it.kind === 'op' ? it.u + it.w / 2 : it.u;
+      if (cc > L1) { it.wall = i + 1; it.u = Math.max(0, it.u - L1); }
+      else if (it.kind === 'op') it.u = Math.min(it.u, Math.max(0, L1 - it.w));
+      else it.u = Math.min(it.u, L1);
+    }
+  }
+  return { ok: true, k: i + 1 };
+}
+
+/* depois de mexer na geometria: confere, escala os itens das paredes que mudaram de comprimento e limpa a origem da medida */
+function finishGeom(room, oldPts, before) {
+  const P = room.pts, n = P.length, sign = Math.sign(area2(oldPts));
+  const after = P.map((_, i) => wallLen(room, i));
+  const live = i => !wdel(room, i);
+  if (after.some((l, i) => live(i) && l < 50) || Math.sign(area2(P)) !== sign || !polySimple(P)) { room.pts = oldPts; return false; }
+  for (let w = 0; w < n; w++) if (Math.abs(after[w] - before[w]) > 0.05) {
+    room.wsrc[w] = null;
+    const f = after[w] / before[w];
+    for (const it of room.items) if (it.wall === w) {
+      it.u = Math.round(it.u * f * 10) / 10;
+      it.u = it.kind === 'op' ? clamp(it.u, 0, Math.max(0, after[w] - it.w)) : clamp(it.u, 0, after[w]);
+    }
+  }
+  return true;
+}
+
+/* mover só um vértice, livremente (as duas paredes ligadas a ele esticam/giram; o outro vértice de cada uma não sai do lugar) */
+function moveVertexFree(room, k, t) {
+  const n = room.pts.length, pr = (k + n - 1) % n;
+  if ((!wdel(room, pr) && wallMeasured(room, pr)) || (!wdel(room, k) && wallMeasured(room, k))) return { ok: false, msg: measuredMsg };
+  const old = room.pts.map(p => p.slice()), before = room.pts.map((_, i) => wallLen(room, i));
+  room.pts[k] = [Math.round(t[0]), Math.round(t[1])];
+  return finishGeom(room, old, before) ? { ok: true } : { ok: false, msg: 'Esse movimento deformaria o ambiente.' };
+}
+
+/* mover a parede i paralela a si mesma (shift mm para dentro do ambiente se positivo); as vizinhas esticam mantendo as direções */
+function moveWallParallel(room, i, shift, orig) {
+  const n = room.pts.length, pi = (i + n - 1) % n, nj = (i + 1) % n, nk = (i + 2) % n;
+  const P0 = orig || room.pts.map(p => p.slice());
+  for (const w of [pi, i, nj]) if (!wdel(room, w) && wallMeasured(room, w)) return { ok: false, msg: measuredMsg };
+  const g = (() => { const A = P0[i], B = P0[nj], dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy) || 1e-9; return { A, B, d: [dx / L, dy / L], nin: [dy / L, -dx / L] }; })();
+  const A2 = vadd(g.A, vmul(g.nin, shift)), B2 = vadd(g.B, vmul(g.nin, shift));
+  const prevDir = [P0[i][0] - P0[pi][0], P0[i][1] - P0[pi][1]], nextDir = [P0[nk][0] - P0[nj][0], P0[nk][1] - P0[nj][1]];
+  const a = lineInter(P0[pi], prevDir, A2, g.d) || A2, b = lineInter(P0[nj], nextDir, A2, g.d) || B2;
+  const old = room.pts.map(p => p.slice()), before = room.pts.map((_, w) => wallLen(room, w));
+  room.pts = P0.map(p => p.slice());
+  room.pts[i] = [Math.round(a[0]), Math.round(a[1])]; room.pts[nj] = [Math.round(b[0]), Math.round(b[1])];
+  if (!finishGeom(room, old, before)) return { ok: false, msg: 'Esse movimento deformaria o ambiente.' };
+  return { ok: true };
+}
+
+/* ângulo interno do vértice k, em graus */
+function vertexAngle(room, k) {
+  const P = room.pts, n = P.length, pr = (k + n - 1) % n, nx = (k + 1) % n;
+  const d1 = [P[k][0] - P[pr][0], P[k][1] - P[pr][1]], d2 = [P[nx][0] - P[k][0], P[nx][1] - P[k][1]];
+  const turn = Math.atan2(d1[0] * d2[1] - d1[1] * d2[0], d1[0] * d2[0] + d1[1] * d2[1]) * 180 / Math.PI;
+  let a = 180 + (Math.sign(area2(P)) >= 0 ? -turn : turn);
+  a = ((a % 360) + 360) % 360;
+  return a;
+}
+/* definir o ângulo interno: a parede de chegada fica, a de saída gira em torno do vértice mantendo o comprimento */
+function setVertexAngle(room, k, deg) {
+  const P = room.pts, n = P.length, pr = (k + n - 1) % n, nx = (k + 1) % n, nn = (k + 2) % n;
+  if (!(deg > 5 && deg < 355)) return { ok: false, msg: 'Informe um ângulo entre 5° e 355°.' };
+  for (const w of [k, (k + 1) % n]) if (!wdel(room, w) && wallMeasured(room, w)) return { ok: false, msg: measuredMsg };
+  const old = P.map(p => p.slice()), before = P.map((_, i) => wallLen(room, i));
+  const d1 = [P[k][0] - P[pr][0], P[k][1] - P[pr][1]], l1 = Math.hypot(d1[0], d1[1]) || 1, u1 = [d1[0] / l1, d1[1] / l1];
+  const L2 = Math.hypot(P[nx][0] - P[k][0], P[nx][1] - P[k][1]);
+  const sgn = Math.sign(area2(P)) >= 0 ? -1 : 1;
+  const turn = (deg - 180) * sgn * Math.PI / 180, ct = Math.cos(turn), st = Math.sin(turn);
+  const u2 = [u1[0] * ct - u1[1] * st, u1[0] * st + u1[1] * ct];
+  P[nx] = [Math.round(P[k][0] + u2[0] * L2), Math.round(P[k][1] + u2[1] * L2)];
+  return finishGeom(room, old, before) ? { ok: true } : { ok: false, msg: 'Esse ângulo deformaria o ambiente.' };
+}
+
 /* distâncias do ralo até as paredes (ambientes ortogonais): esquerda, direita, inferior, superior */
 function drainRays(room, p) {
   const pts = room.pts, n = pts.length;
@@ -476,10 +587,66 @@ function polySimple(pts) {
   return true;
 }
 /* tr: pontos do traço em mm, na ordem do desenho. Devolve {ok, pts, wn} ou {ok:false,msg} */
+/* ---- traçado com paredes em ângulo (múltiplos de 45°) ---- */
+const SEG_CLS = (dx, dy) => { const t = Math.atan2(dy, dx) * 180 / Math.PI; return ((Math.round(t / 45) % 4) + 4) % 4; };
+function hasDiagonal(s, D, closed) {
+  const m = closed ? s.length : s.length - 1;
+  for (let k = 0; k < m; k++) {
+    const a = s[k], b = s[(k + 1) % s.length], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+    if (len < 0.06 * D) continue;
+    const t = ((Math.abs(Math.atan2(dy, dx) * 180 / Math.PI) % 90) + 90) % 90; /* 0..90, 45 = diagonal */
+    if (Math.abs(t - 45) < 14) return true;
+  }
+  return false;
+}
+function traceGeneral(s, D, closed) {
+  const fail = msg => ({ ok: false, msg });
+  let segs = [];
+  const cnt = closed ? s.length : s.length - 1;
+  for (let k = 0; k < cnt; k++) {
+    const a = s[k], b = s[(k + 1) % s.length], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+    if (len < 1) continue;
+    const cls = SEG_CLS(dx, dy), th = cls * Math.PI / 4, nrm = [-Math.sin(th), Math.cos(th)];
+    segs.push({ cls, nrm, c: nrm[0] * (a[0] + b[0]) / 2 + nrm[1] * (a[1] + b[1]) / 2, w: len });
+  }
+  const mergeSame = () => {
+    const m = [];
+    for (const g of segs) { const l = m[m.length - 1]; if (l && l.cls === g.cls) { l.c = (l.c * l.w + g.c * g.w) / (l.w + g.w); l.w += g.w; } else m.push(Object.assign({}, g)); }
+    if (closed) while (m.length > 1 && m[0].cls === m[m.length - 1].cls) { const l = m.pop(), f = m[0]; f.c = (f.c * f.w + l.c * l.w) / (f.w + l.w); f.w += l.w; }
+    segs = m;
+  };
+  mergeSame();
+  /* diagonais minúsculas são sujeira do traço (canto arredondado): somem */
+  segs = segs.filter(g => !(g.cls % 2 === 1 && g.w < 0.06 * D));
+  mergeSame();
+  const q = segs.length;
+  if (closed ? q < 3 : q < 2) return fail('Não consegui achar os cantos. Trace de canto em canto, com retas.');
+  const meet = (a, b) => { const det = a.nrm[0] * b.nrm[1] - a.nrm[1] * b.nrm[0]; return Math.abs(det) < 1e-6 ? null : [(a.c * b.nrm[1] - b.c * a.nrm[1]) / det, (a.nrm[0] * b.c - b.nrm[0] * a.c) / det]; };
+  const proj = (g, p) => { const d = g.nrm[0] * p[0] + g.nrm[1] * p[1] - g.c; return [p[0] - g.nrm[0] * d, p[1] - g.nrm[1] * d]; };
+  let pts = [];
+  if (closed) { for (let k = 0; k < q; k++) { const v = meet(segs[(k + q - 1) % q], segs[k]); if (!v) return fail('Há retas paralelas seguidas. Refaça o desenho.'); pts.push(v); } }
+  else {
+    pts.push(proj(segs[0], s[0]));
+    for (let k = 1; k < q; k++) { const v = meet(segs[k - 1], segs[k]); if (!v) return fail('Há retas paralelas seguidas. Refaça o desenho.'); pts.push(v); }
+    pts.push(proj(segs[q - 1], s[s.length - 1]));
+  }
+  pts = pts.map(p => [Math.round(p[0]), Math.round(p[1])]);
+  const n = pts.length;
+  for (let k = 0; k < n; k++) if (Math.hypot(pts[k][0] - pts[(k + 1) % n][0], pts[k][1] - pts[(k + 1) % n][1]) < 150) return fail('Há um trecho de parede muito curto. Refaça o desenho com cantos mais claros.');
+  if (!polySimple(pts)) return fail('O contorno se cruza. Refaça sem cruzar as linhas.');
+  const wd0 = pts.map((_, k) => !closed && k === n - 1), wn0 = pts.map((_, k) => k + 1);
+  if (area2(pts) > 0) {
+    const r = pts.slice().reverse(), idx = j => (((n - 2 - j) % n) + n) % n;
+    return { ok: true, pts: r, wn: r.map((_, j) => wn0[idx(j)]), wd: r.map((_, j) => wd0[idx(j)]) };
+  }
+  return { ok: true, pts, wn: wn0, wd: wd0 };
+}
+
 /* contorno aberto (C, L, U...): só as paredes traçadas existem; o trecho que fecha o piso vira aresta sem parede */
 function traceOpen(tr, D) {
   const fail = msg => ({ ok: false, msg });
   const s = rdp(tr, Math.max(0.045 * D, 150));
+  if (hasDiagonal(s, D, false)) return traceGeneral(s, D, false);
   const segs = [];
   for (let k = 0; k < s.length - 1; k++) {
     const a = s[k], c = s[k + 1], dx = c[0] - a[0], dy = c[1] - a[1], len = Math.hypot(dx, dy);
@@ -532,6 +699,7 @@ function traceToPoly(tr) {
   if (Math.hypot(tr[0][0] - tr[tr.length - 1][0], tr[0][1] - tr[tr.length - 1][1]) > 0.2 * D) return traceOpen(tr, D);
   let s = rdp(tr.concat([tr[0]]), Math.max(0.045 * D, 150));
   s.pop();
+  if (hasDiagonal(s.concat([s[0]]), D, false)) return traceGeneral(s, D, true);
   const segs = [];
   for (let k = 0; k < s.length; k++) {
     const a = s[k], c = s[(k + 1) % s.length];
@@ -566,8 +734,11 @@ function moveCorner(room, k, t) {
   const P = room.pts, n = P.length, pr = (k + n - 1) % n, nx = (k + 1) % n;
   const oldPts = P.map(p => p.slice()), before = P.map((_, i) => wallLen(room, i)), sign = Math.sign(area2(P));
   const isH = (a, b) => Math.abs(a[1] - b[1]) < 0.5, isV = (a, b) => Math.abs(a[0] - b[0]) < 0.5;
-  if (isH(P[pr], P[k])) P[pr][1] = t[1]; else if (isV(P[pr], P[k])) P[pr][0] = t[0];
-  if (isH(P[nx], P[k])) P[nx][1] = t[1]; else if (isV(P[nx], P[k])) P[nx][0] = t[0];
+  const collinear = (isH(P[pr], P[k]) && isH(P[nx], P[k])) || (isV(P[pr], P[k]) && isV(P[nx], P[k]));
+  if (!collinear) {
+    if (isH(P[pr], P[k])) P[pr][1] = t[1]; else if (isV(P[pr], P[k])) P[pr][0] = t[0];
+    if (isH(P[nx], P[k])) P[nx][1] = t[1]; else if (isV(P[nx], P[k])) P[nx][0] = t[0];
+  }
   P[k] = [t[0], t[1]];
   const after = P.map((_, i) => wallLen(room, i));
   if (after.some(l => l < 50) || Math.sign(area2(P)) !== sign || !polySimple(P)) { room.pts = oldPts; return false; }
