@@ -217,11 +217,11 @@ function itemEditor(it, room) {
   h += fld(it.type === 'coringa' ? 'Nome do ponto coringa' : 'Nome', it.name, 'itName', d, { txt: true });
   h += '</div><div class="row" style="margin-top:8px">';
   if (t && t.fixed) h += `<span class="muted small">Símbolo padrão ${t.w} × ${t.h} mm (fixo)</span>`;
-  else h += fld('Largura', it.w, 'itW', d, { meas: true }) + fld('Altura', it.h, 'itH', d, { meas: true }) + (it.type === 'bacia' ? fld('Profundidade', it.d || 700, 'itD', d, { meas: true }) : '');
+  else h += fld('Largura', it.w, 'itW', d, { meas: true }) + fld('Altura', it.h, 'itH', d, { meas: true }) + ((it.type === 'bacia' || it.ch) ? fld('Profundidade', it.d || (it.ch ? 400 : 700), 'itD', d, { meas: true }) : '');
   h += '</div><div class="row" style="margin-top:8px">';
   h += fld(it.kind === 'op' ? 'Dist. da esquerda' : 'Centro à esquerda', left, 'itUL', d, { meas: true }) + fld(it.kind === 'op' ? 'Dist. da direita' : 'Centro à direita', right, 'itUR', d, { meas: true });
   h += '</div><div class="row" style="margin-top:8px">';
-  h += fld(it.kind === 'op' ? 'Peitoril (do piso)' : it.zb ? 'Altura da base ao piso' : 'Altura do centro', it.z, 'itZ', d, { meas: true });
+  h += fld(it.kind === 'op' ? 'Peitoril (do piso)' : it.ch ? 'Do piso até o vão' : it.zb ? 'Altura da base ao piso' : 'Altura do centro', it.ch ? it.z - it.h / 2 : it.z, 'itZ', d, { meas: true });
   if (it.kind === 'op') h += fld('Sobre a abertura', room.H - it.z - it.h, 'itTop', d, { meas: true });
   h += '</div>';
   if (it.type === 'porta-giro') h += `<div class="row" style="margin-top:8px">${sel('Dobradiça', 'itHinge', [['L', 'Esquerda'], ['R', 'Direita']], it.hinge || 'L', d)}${sel('Abre para', 'itSwing', [['in', 'Dentro'], ['out', 'Fora']], it.swing || 'in', d)}</div>`;
@@ -752,6 +752,7 @@ const A = {
   },
   libCat(el) { UI.libCat = el.dataset.v; renderPanel(); },
   libAdd(el) {
+    if (el.dataset.t === 'churras') { tryMut(() => { const room = R(), a = makeChurras(S.wall, room); a.forEach(x => room.items.push(x)); UI.sel = a[0].id; }); return; }
     tryMut(() => {
       const room = R(), it = makeItem(el.dataset.t, S.wall, room);
       it.h = it.kind === 'op' ? Math.min(it.h, Math.max(100, room.H - it.z)) : it.h;
@@ -762,10 +763,10 @@ const A = {
   sel(el) { UI.sel = el.dataset.id; renderAll(); },
   itName(el) { const it = itemId(el); tryMut(() => { it.name = el.value.trim() || it.name; }); },
   itW(el) { const v = num(el, 10); if (v == null) return; const it = itemId(el), src = el.dataset.src || 'manual'; tryMut(() => { it.w = v; it.src = src; if (it.kind === 'op') { const L = wallLen(R(), it.wall); it.u = clamp(it.u, 0, Math.max(0, L - it.w)); if (overlapOps(R(), it)) return { ok: false, msg: 'A esquadria encostaria em outra.' }; } }); },
-  itH(el) { const v = num(el, 10); if (v == null) return; const it = itemId(el), src = el.dataset.src || 'manual'; tryMut(() => { it.h = v; it.src = src; if (it.kind === 'op' && it.z + it.h > R().H + 0.5) return { ok: false, msg: 'A esquadria passaria do pé-direito.' }; }); },
+  itH(el) { const v = num(el, 10); if (v == null) return; const it = itemId(el), src = el.dataset.src || 'manual'; tryMut(() => { if (it.ch) it.z = it.z - it.h / 2 + v / 2; it.h = v; it.src = src; if (it.kind === 'op' && it.z + it.h > R().H + 0.5) return { ok: false, msg: 'A esquadria passaria do pé-direito.' }; }); },
   itUL(el) { const v = num(el, 0); if (v == null) return; const it = itemId(el), src = el.dataset.src || 'manual'; tryMut(() => { const L = wallLen(R(), it.wall); it.u = it.kind === 'op' ? clamp(v, 0, Math.max(0, L - it.w)) : clamp(v, 0, L); it.src = src; if (overlapOps(R(), it)) return { ok: false, msg: 'A esquadria encostaria em outra.' }; }); },
   itUR(el) { const v = num(el, 0); if (v == null) return; const it = itemId(el), src = el.dataset.src || 'manual'; tryMut(() => { const L = wallLen(R(), it.wall); const u = it.kind === 'op' ? L - v - it.w : L - v; it.u = it.kind === 'op' ? clamp(u, 0, Math.max(0, L - it.w)) : clamp(u, 0, L); it.src = src; if (overlapOps(R(), it)) return { ok: false, msg: 'A esquadria encostaria em outra.' }; }); },
-  itZ(el) { const v = num(el, 0); if (v == null) return; const it = itemId(el), src = el.dataset.src || 'manual'; tryMut(() => { it.z = Math.min(v, R().H); it.src = src; }); },
+  itZ(el) { const v = num(el, 0); if (v == null) return; const it = itemId(el), src = el.dataset.src || 'manual'; tryMut(() => { it.z = it.ch ? Math.min(v, R().H) + it.h / 2 : Math.min(v, R().H); it.src = src; }); },
   itTop(el) { const v = num(el, 0); if (v == null) return; const it = itemId(el); tryMut(() => { it.z = Math.max(0, R().H - v - it.h); }); },
   enviar() {
     const f = UI.lastFile; if (!f) return;

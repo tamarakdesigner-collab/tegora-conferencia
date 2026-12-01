@@ -304,6 +304,7 @@ const LIB = [
   { id: 'bacia', cat: 'hid', kind: 'pt', name: 'Bacia sanitária', code: 'BS', w: 380, h: 780, d: 700, z: 0, zb: true },
   { id: 'dreno', cat: 'ar', kind: 'pt', name: 'Caixa do dreno (ar)', code: 'DR', w: 280, h: 150, z: 2000, zb: true },
   { id: 'coringa', cat: 'cor', kind: 'pt', name: 'Ponto coringa', code: '?', w: 300, h: 300, z: 1000 },
+  { id: 'churras', cat: 'cor', kind: 'pt', name: 'Churrasqueira (2 vãos)', code: 'CH', w: 600, h: 500, z: 1000, group: true },
   /* removidos da biblioteca (continuam desenhando em projetos antigos) */
   { id: 'tug-baixa', cat: 'ele', kind: 'pt', name: 'Tomada', code: 'T', w: 100, h: 100, z: 300, hidden: true },
   { id: 'tug-media', cat: 'ele', kind: 'pt', name: 'Tomada', code: 'T', w: 100, h: 100, z: 1100, hidden: true },
@@ -335,6 +336,12 @@ function makeItem(typeId, wall, room) {
     if (typeId === 'coringa') { it.color = '#5A564F'; it.shape = 'rect'; }
   }
   return it;
+}
+/* churrasqueira: dois vãos independentes (superior e inferior), cada um um ponto coringa com medidas próprias */
+function makeChurras(wall, room) {
+  const L = wallLen(room, wall), u = rnd(L / 2, 5), g = uid('g');
+  const mk = (ch, nome, base, h) => ({ id: uid('i'), wall, type: 'coringa', kind: 'pt', name: nome, w: 600, h, z: base + h / 2, u, d: 400, ch, grp: g, color: '#5A564F', shape: 'rect', src: 'manual' });
+  return [mk('sup', 'Churrasqueira – vão superior', 1100, 500), mk('inf', 'Churrasqueira – vão inferior', 0, 500)];
 }
 /* caixa do item no plano da parede: u = borda esquerda (esquadria) ou centro (ponto); z = peitoril ou centro */
 /* centro vertical do ponto: z é o centro, ou a base quando zb (caixa do dreno) */
@@ -2116,7 +2123,7 @@ function pdfLegend(G, x, y) {
   row(() => { G.rect(x + 2.5, y - 5.5, 9, 11, { fill: '#FFFFFF', stroke: P.ele, w: 1.4 }); G.text(x + 7, y, 'T', { size: 6, bold: true, fill: P.ele }); }, 'Elétrica (85 × 120)');
   row(() => { G.circle(x + 7, y, 5.5, { fill: '#FFFFFF', stroke: P.hid, w: 1.4 }); G.text(x + 7, y, 'AF', { size: 5.5, bold: true, fill: P.hid }); }, 'Hidráulica (ø 100)');
   row(() => { G.rect(x, y - 4, 14, 8, { fill: '#FFFFFF', stroke: P.ar, w: 1.4, r: 2 }); G.text(x + 7, y, 'AC', { size: 5.5, bold: true, fill: P.ar }); }, 'Ar condicionado');
-  row(() => { G.rect(x, y - 5, 14, 10, { fill: '#FFFFFF', stroke: P.cor, w: 1.2, dash: [2, 1.5] }); G.text(x + 7, y, '?', { size: 6, bold: true, fill: P.cor }); }, 'Ponto coringa');
+  row(() => { G.rect(x, y - 5, 14, 10, { fill: '#FFFFFF', stroke: P.cor, w: 1.2, dash: [2, 1.5] }); G.text(x + 7, y, '?', { size: 6, bold: true, fill: P.cor }); }, 'Ponto coringa / churrasqueira (CH)');
   row(() => { G.poly([[x, y - 5], [x + 14, y - 5], [x + 14, y + 4], [x, y + 4]], { fill: P.gesso, stroke: P.gessoLn, w: 0.8 }); }, 'Forro de gesso (rebaixo)');
   row(() => { G.rect(x, y - 3, 14, 6, { fill: P.roda, stroke: P.cor, w: 0.8 }); }, 'Rodaforro');
   row(() => { G.rect(x, y - 3, 14, 6, { fill: P.neg }); }, 'Negativo (sombra)');
@@ -2225,7 +2232,7 @@ function pdfWallCol(G, room, wi, x0, cw, y0, ch) {
       const tid = it.kind === 'op' ? lab.tags[it.id] : String(lab.nums[it.id]);
       const left = it.u, right = g.L - (it.kind === 'op' ? it.u + it.w : it.u);
       const cat = CATS.find(c => c.id === LIBMAP[it.type].cat).short;
-      return [tid, it.name, cat.slice(0, 5), (it.kind === 'op' ? isMeasured(room, it, 'u') : measSide(room, it) === 'L') ? fmt(left) : '—', (it.kind === 'op' ? isMeasured(room, it, 'u') : measSide(room, it) === 'R') ? fmt(right) : '—', isMeasured(room, it, 'z') ? (it.kind === 'op' ? (it.z ? fmt(it.z) : 'piso') : fmt(it.z)) : '—', fmt(it.w) + '×' + fmt(it.h)];
+      return [tid, it.name, cat.slice(0, 5), (it.kind === 'op' ? isMeasured(room, it, 'u') : measSide(room, it) === 'L') ? fmt(left) : '—', (it.kind === 'op' ? isMeasured(room, it, 'u') : measSide(room, it) === 'R') ? fmt(right) : '—', isMeasured(room, it, 'z') ? (it.kind === 'op' ? (it.z ? fmt(it.z) : 'piso') : fmt(it.ch ? it.z - it.h / 2 : it.z)) : '—', fmt(it.w) + '×' + fmt(it.h) + (it.ch && it.d ? ' · prof. ' + fmt(it.d) : '')];
     });
     pdfTable(G, x0, ty, cols, rows, { rh, fs: tfs });
   }
@@ -2592,11 +2599,11 @@ function itemEditor(it, room) {
   h += fld(it.type === 'coringa' ? 'Nome do ponto coringa' : 'Nome', it.name, 'itName', d, { txt: true });
   h += '</div><div class="row" style="margin-top:8px">';
   if (t && t.fixed) h += `<span class="muted small">Símbolo padrão ${t.w} × ${t.h} mm (fixo)</span>`;
-  else h += fld('Largura', it.w, 'itW', d, { meas: true }) + fld('Altura', it.h, 'itH', d, { meas: true }) + (it.type === 'bacia' ? fld('Profundidade', it.d || 700, 'itD', d, { meas: true }) : '');
+  else h += fld('Largura', it.w, 'itW', d, { meas: true }) + fld('Altura', it.h, 'itH', d, { meas: true }) + ((it.type === 'bacia' || it.ch) ? fld('Profundidade', it.d || (it.ch ? 400 : 700), 'itD', d, { meas: true }) : '');
   h += '</div><div class="row" style="margin-top:8px">';
   h += fld(it.kind === 'op' ? 'Dist. da esquerda' : 'Centro à esquerda', left, 'itUL', d, { meas: true }) + fld(it.kind === 'op' ? 'Dist. da direita' : 'Centro à direita', right, 'itUR', d, { meas: true });
   h += '</div><div class="row" style="margin-top:8px">';
-  h += fld(it.kind === 'op' ? 'Peitoril (do piso)' : it.zb ? 'Altura da base ao piso' : 'Altura do centro', it.z, 'itZ', d, { meas: true });
+  h += fld(it.kind === 'op' ? 'Peitoril (do piso)' : it.ch ? 'Do piso até o vão' : it.zb ? 'Altura da base ao piso' : 'Altura do centro', it.ch ? it.z - it.h / 2 : it.z, 'itZ', d, { meas: true });
   if (it.kind === 'op') h += fld('Sobre a abertura', room.H - it.z - it.h, 'itTop', d, { meas: true });
   h += '</div>';
   if (it.type === 'porta-giro') h += `<div class="row" style="margin-top:8px">${sel('Dobradiça', 'itHinge', [['L', 'Esquerda'], ['R', 'Direita']], it.hinge || 'L', d)}${sel('Abre para', 'itSwing', [['in', 'Dentro'], ['out', 'Fora']], it.swing || 'in', d)}</div>`;
@@ -3127,6 +3134,7 @@ const A = {
   },
   libCat(el) { UI.libCat = el.dataset.v; renderPanel(); },
   libAdd(el) {
+    if (el.dataset.t === 'churras') { tryMut(() => { const room = R(), a = makeChurras(S.wall, room); a.forEach(x => room.items.push(x)); UI.sel = a[0].id; }); return; }
     tryMut(() => {
       const room = R(), it = makeItem(el.dataset.t, S.wall, room);
       it.h = it.kind === 'op' ? Math.min(it.h, Math.max(100, room.H - it.z)) : it.h;
@@ -3137,10 +3145,10 @@ const A = {
   sel(el) { UI.sel = el.dataset.id; renderAll(); },
   itName(el) { const it = itemId(el); tryMut(() => { it.name = el.value.trim() || it.name; }); },
   itW(el) { const v = num(el, 10); if (v == null) return; const it = itemId(el), src = el.dataset.src || 'manual'; tryMut(() => { it.w = v; it.src = src; if (it.kind === 'op') { const L = wallLen(R(), it.wall); it.u = clamp(it.u, 0, Math.max(0, L - it.w)); if (overlapOps(R(), it)) return { ok: false, msg: 'A esquadria encostaria em outra.' }; } }); },
-  itH(el) { const v = num(el, 10); if (v == null) return; const it = itemId(el), src = el.dataset.src || 'manual'; tryMut(() => { it.h = v; it.src = src; if (it.kind === 'op' && it.z + it.h > R().H + 0.5) return { ok: false, msg: 'A esquadria passaria do pé-direito.' }; }); },
+  itH(el) { const v = num(el, 10); if (v == null) return; const it = itemId(el), src = el.dataset.src || 'manual'; tryMut(() => { if (it.ch) it.z = it.z - it.h / 2 + v / 2; it.h = v; it.src = src; if (it.kind === 'op' && it.z + it.h > R().H + 0.5) return { ok: false, msg: 'A esquadria passaria do pé-direito.' }; }); },
   itUL(el) { const v = num(el, 0); if (v == null) return; const it = itemId(el), src = el.dataset.src || 'manual'; tryMut(() => { const L = wallLen(R(), it.wall); it.u = it.kind === 'op' ? clamp(v, 0, Math.max(0, L - it.w)) : clamp(v, 0, L); it.src = src; if (overlapOps(R(), it)) return { ok: false, msg: 'A esquadria encostaria em outra.' }; }); },
   itUR(el) { const v = num(el, 0); if (v == null) return; const it = itemId(el), src = el.dataset.src || 'manual'; tryMut(() => { const L = wallLen(R(), it.wall); const u = it.kind === 'op' ? L - v - it.w : L - v; it.u = it.kind === 'op' ? clamp(u, 0, Math.max(0, L - it.w)) : clamp(u, 0, L); it.src = src; if (overlapOps(R(), it)) return { ok: false, msg: 'A esquadria encostaria em outra.' }; }); },
-  itZ(el) { const v = num(el, 0); if (v == null) return; const it = itemId(el), src = el.dataset.src || 'manual'; tryMut(() => { it.z = Math.min(v, R().H); it.src = src; }); },
+  itZ(el) { const v = num(el, 0); if (v == null) return; const it = itemId(el), src = el.dataset.src || 'manual'; tryMut(() => { it.z = it.ch ? Math.min(v, R().H) + it.h / 2 : Math.min(v, R().H); it.src = src; }); },
   itTop(el) { const v = num(el, 0); if (v == null) return; const it = itemId(el); tryMut(() => { it.z = Math.max(0, R().H - v - it.h); }); },
   enviar() {
     const f = UI.lastFile; if (!f) return;

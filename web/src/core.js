@@ -155,6 +155,7 @@ const LIB = [
   { id: 'bacia', cat: 'hid', kind: 'pt', name: 'Bacia sanitária', code: 'BS', w: 380, h: 780, d: 700, z: 0, zb: true },
   { id: 'dreno', cat: 'ar', kind: 'pt', name: 'Caixa do dreno (ar)', code: 'DR', w: 280, h: 150, z: 2000, zb: true },
   { id: 'coringa', cat: 'cor', kind: 'pt', name: 'Ponto coringa', code: '?', w: 300, h: 300, z: 1000 },
+  { id: 'churras', cat: 'cor', kind: 'pt', name: 'Churrasqueira (2 vãos)', code: 'CH', w: 600, h: 500, z: 1000, group: true },
   /* removidos da biblioteca (continuam desenhando em projetos antigos) */
   { id: 'tug-baixa', cat: 'ele', kind: 'pt', name: 'Tomada', code: 'T', w: 100, h: 100, z: 300, hidden: true },
   { id: 'tug-media', cat: 'ele', kind: 'pt', name: 'Tomada', code: 'T', w: 100, h: 100, z: 1100, hidden: true },
@@ -186,6 +187,12 @@ function makeItem(typeId, wall, room) {
     if (typeId === 'coringa') { it.color = '#5A564F'; it.shape = 'rect'; }
   }
   return it;
+}
+/* churrasqueira: dois vãos independentes (superior e inferior), cada um um ponto coringa com medidas próprias */
+function makeChurras(wall, room) {
+  const L = wallLen(room, wall), u = rnd(L / 2, 5), g = uid('g');
+  const mk = (ch, nome, base, h) => ({ id: uid('i'), wall, type: 'coringa', kind: 'pt', name: nome, w: 600, h, z: base + h / 2, u, d: 400, ch, grp: g, color: '#5A564F', shape: 'rect', src: 'manual' });
+  return [mk('sup', 'Churrasqueira – vão superior', 1100, 500), mk('inf', 'Churrasqueira – vão inferior', 0, 500)];
 }
 /* caixa do item no plano da parede: u = borda esquerda (esquadria) ou centro (ponto); z = peitoril ou centro */
 /* centro vertical do ponto: z é o centro, ou a base quando zb (caixa do dreno) */

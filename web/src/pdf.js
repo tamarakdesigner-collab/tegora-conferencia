@@ -60,7 +60,7 @@ function pdfLegend(G, x, y) {
   row(() => { G.rect(x + 2.5, y - 5.5, 9, 11, { fill: '#FFFFFF', stroke: P.ele, w: 1.4 }); G.text(x + 7, y, 'T', { size: 6, bold: true, fill: P.ele }); }, 'Elétrica (85 × 120)');
   row(() => { G.circle(x + 7, y, 5.5, { fill: '#FFFFFF', stroke: P.hid, w: 1.4 }); G.text(x + 7, y, 'AF', { size: 5.5, bold: true, fill: P.hid }); }, 'Hidráulica (ø 100)');
   row(() => { G.rect(x, y - 4, 14, 8, { fill: '#FFFFFF', stroke: P.ar, w: 1.4, r: 2 }); G.text(x + 7, y, 'AC', { size: 5.5, bold: true, fill: P.ar }); }, 'Ar condicionado');
-  row(() => { G.rect(x, y - 5, 14, 10, { fill: '#FFFFFF', stroke: P.cor, w: 1.2, dash: [2, 1.5] }); G.text(x + 7, y, '?', { size: 6, bold: true, fill: P.cor }); }, 'Ponto coringa');
+  row(() => { G.rect(x, y - 5, 14, 10, { fill: '#FFFFFF', stroke: P.cor, w: 1.2, dash: [2, 1.5] }); G.text(x + 7, y, '?', { size: 6, bold: true, fill: P.cor }); }, 'Ponto coringa / churrasqueira (CH)');
   row(() => { G.poly([[x, y - 5], [x + 14, y - 5], [x + 14, y + 4], [x, y + 4]], { fill: P.gesso, stroke: P.gessoLn, w: 0.8 }); }, 'Forro de gesso (rebaixo)');
   row(() => { G.rect(x, y - 3, 14, 6, { fill: P.roda, stroke: P.cor, w: 0.8 }); }, 'Rodaforro');
   row(() => { G.rect(x, y - 3, 14, 6, { fill: P.neg }); }, 'Negativo (sombra)');
@@ -169,7 +169,7 @@ function pdfWallCol(G, room, wi, x0, cw, y0, ch) {
       const tid = it.kind === 'op' ? lab.tags[it.id] : String(lab.nums[it.id]);
       const left = it.u, right = g.L - (it.kind === 'op' ? it.u + it.w : it.u);
       const cat = CATS.find(c => c.id === LIBMAP[it.type].cat).short;
-      return [tid, it.name, cat.slice(0, 5), (it.kind === 'op' ? isMeasured(room, it, 'u') : measSide(room, it) === 'L') ? fmt(left) : '—', (it.kind === 'op' ? isMeasured(room, it, 'u') : measSide(room, it) === 'R') ? fmt(right) : '—', isMeasured(room, it, 'z') ? (it.kind === 'op' ? (it.z ? fmt(it.z) : 'piso') : fmt(it.z)) : '—', fmt(it.w) + '×' + fmt(it.h)];
+      return [tid, it.name, cat.slice(0, 5), (it.kind === 'op' ? isMeasured(room, it, 'u') : measSide(room, it) === 'L') ? fmt(left) : '—', (it.kind === 'op' ? isMeasured(room, it, 'u') : measSide(room, it) === 'R') ? fmt(right) : '—', isMeasured(room, it, 'z') ? (it.kind === 'op' ? (it.z ? fmt(it.z) : 'piso') : fmt(it.ch ? it.z - it.h / 2 : it.z)) : '—', fmt(it.w) + '×' + fmt(it.h) + (it.ch && it.d ? ' · prof. ' + fmt(it.d) : '')];
     });
     pdfTable(G, x0, ty, cols, rows, { rh, fs: tfs });
   }
