@@ -167,7 +167,7 @@ function pdfWallCol(G, room, wi, x0, cw, y0, ch) {
     const cols = [{ h: 'Id', w: 22 }, { h: 'Item', w: cw - 22 - 38 - 44 - 44 - 44 - 56 }, { h: 'Cat.', w: 38 }, { h: 'Esq.', w: 44, a: 'r' }, { h: 'Dir.', w: 44, a: 'r' }, { h: 'Altura', w: 44, a: 'r' }, { h: 'L × A', w: 56, a: 'r' }];
     const rows = items.map(it => {
       const tid = it.kind === 'op' ? lab.tags[it.id] : String(lab.nums[it.id]);
-      const left = it.u, right = g.L - (it.kind === 'op' ? it.u + it.w : it.u);
+      const left = it.ch ? it.u - it.w / 2 : it.u, right = g.L - (it.kind === 'op' ? it.u + it.w : it.ch ? it.u + it.w / 2 : it.u);
       const cat = CATS.find(c => c.id === LIBMAP[it.type].cat).short;
       return [tid, it.name, cat.slice(0, 5), (it.kind === 'op' ? isMeasured(room, it, 'u') : measSide(room, it) === 'L') ? fmt(left) : '—', (it.kind === 'op' ? isMeasured(room, it, 'u') : measSide(room, it) === 'R') ? fmt(right) : '—', isMeasured(room, it, 'z') ? (it.kind === 'op' ? (it.z ? fmt(it.z) : 'piso') : fmt(it.ch ? it.z - it.h / 2 : it.z)) : '—', fmt(it.w) + '×' + fmt(it.h) + (it.ch && it.d ? ' · prof. ' + fmt(it.d) : '')];
     });
