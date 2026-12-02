@@ -174,10 +174,10 @@ function pdfWallCol(G, room, wi, x0, cw, y0, ch) {
     pdfTable(G, x0, ty, cols, rows, { rh, fs: tfs });
   }
 }
-function pdfWallPage(doc, ctx, room, wi, wj, total) {
+function pdfWallPage(doc, ctx, room, wi, wj, total, big) {
   const ws = wj == null ? [wi] : [wi, wj];
   const G = pdfFrame(doc, ctx, 'Parede ' + ws.map(w => wnum(room, w)).join(' e ') + ' · ' + room.name, 'Vistas frontais · pé-direito ' + fmt(room.H, ctx.unit, true), ctx.pg(), total);
-  const gap = 18, cw = (PW - 2 * PM - gap) / 2, y0 = PM + 38, ch = PH - 2 * PM - 48;
+  const gap = 18, cw = big ? PW - 2 * PM : (PW - 2 * PM - gap) / 2, y0 = PM + 38, ch = PH - 2 * PM - 48;
   ws.forEach((w, k) => pdfWallCol(G, room, w, PM + k * (cw + gap), cw, y0, ch));
   if (ws.length === 2) G.line(PM + cw + gap / 2, y0, PM + cw + gap / 2, y0 + ch, { stroke: PAL_PRINT.faint, w: 0.5 });
 }
@@ -201,13 +201,14 @@ function pdfPhotoPage(doc, ctx, room, ph, idx, total) {
 }
 
 /* Gera o PDF inteiro. photoBytes: {id:{bytes,w,h}} */
-function buildPdf(state, photoBytes) {
+function buildPdf(state, photoBytes, only) {
   const doc = new PdfDoc();
   for (const id in (photoBytes || {})) doc.addImage(id, photoBytes[id].bytes, photoBytes[id].w, photoBytes[id].h);
   const saved = UNIT;
   setUnit(state.unit);
   const pages = [];
-  state.rooms.forEach((r, ri) => {
+  if (only && only.wall != null) pages.push(['wall', 0, only.wall, null, true]);
+  else state.rooms.forEach((r, ri) => {
     if (hasWalls(r)) {
       pages.push(['plan', ri]);
       if (r.ceil.length || (r.beams || []).length) pages.push(['ceil', ri]);
@@ -223,7 +224,7 @@ function buildPdf(state, photoBytes) {
     const r = state.rooms[p[1]];
     if (p[0] === 'plan') pdfPlanPage(doc, ctx, r, p[1], total);
     else if (p[0] === 'ceil') pdfCeilPage(doc, ctx, r, total);
-    else if (p[0] === 'wall') pdfWallPage(doc, ctx, r, p[2], p[3], total);
+    else if (p[0] === 'wall') pdfWallPage(doc, ctx, r, p[2], p[3], total, p[4]);
     else pdfPhotoPage(doc, ctx, r, r.photos[p[2]], p[2], total);
   }
   setUnit(saved);

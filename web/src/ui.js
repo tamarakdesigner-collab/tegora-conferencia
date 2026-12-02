@@ -182,7 +182,7 @@ function panelPlan() {
   const ops = room.items.filter(x => x.kind === 'op').sort((a, b) => (a.wall - b.wall) || (a.u - b.u));
   let h = '';
   h += `<h3>Parede</h3><div class="card">${wallChips()}<div class="row" style="margin-top:10px">${fld('Comprimento da parede ' + wnum(room, i), g.L, 'wallLen', { i }, { meas: true, badge: srcBadge(wallSrc(room, i)) })}<button class="btn sec" data-act="goWall" data-i="${i}">Ver parede →</button></div>`;
-  h += `<div class="row" style="margin-top:8px"><button class="btn sec sm" data-act="vertexAdd" data-i="${i}">Incluir vértice</button></div><p class="muted small" style="margin:4px 0 0">Segure a parede na planta e arraste para movê-la (só se as paredes ainda não têm medida).</p>`;
+  h += `<div class="row" style="margin-top:8px"><button class="btn sec sm" data-act="vertexAdd" data-i="${i}">Incluir vértice</button><button class="btn sec sm" data-act="expPdf" data-v="wall">PDF só desta parede</button></div><p class="muted small" style="margin:4px 0 0">Segure a parede na planta e arraste para movê-la (só se as paredes ainda não têm medida).</p>`;
   h += `<div class="row" style="margin-top:8px"><button class="btn dng sm" data-act="wallDel" data-i="${i}">${UI.confirm === 'wallDel' ? 'Confirmar? apaga também os itens desta parede' : 'Excluir esta parede'}</button></div>`;
   h += `<details><summary>Espessura só desta parede</summary><div class="row">${fld('Espessura da parede ' + wnum(room, i), wallT(room, i), 'wallT', { i }, { meas: true })}</div></details>`;
   h += `<details><summary>Pilar ou recuo nesta parede</summary><div class="row" data-form="notch">${sel('Tipo', 'noop', [['pilar', 'Pilar (avança)'], ['recuo', 'Recuo (entra)']], 'pilar', { f: 'type' })}${fld('Início (da esq.)', 500, 'noop', { f: 'u0' }, { meas: true })}${fld('Largura', 400, 'noop', { f: 'w' }, { meas: true })}${fld('Profundidade', 200, 'noop', { f: 'd' }, { meas: true })}<button class="btn sec sm" data-act="notch">Aplicar</button></div></details></div>`;
@@ -237,6 +237,7 @@ function panelWalls() {
   const lab = labelsFor(room);
   const items = itemsOn(room, i);
   let h = `<h2>Parede ${wnum(room, i)}</h2><p class="muted small" style="margin:0 0 8px">${fmt(g.L, UNIT, true)} de comprimento · pé-direito ${fmt(room.H, UNIT, true)}. Vista frontal, como quem olha a parede por dentro do ambiente.</p>${wallChips()}`;
+  h += `<div class="row" style="margin:0 0 8px"><button class="btn sec sm" data-act="expPdf" data-v="wall">PDF só da parede ${wnum(room, i)} (grande)</button></div>`;
   h += `<h3>Biblioteca</h3><div class="cats">${CATS.map(c => `<button class="chip" data-act="libCat" data-v="${c.id}" aria-pressed="${UI.libCat === c.id}">${c.short}</button>`).join('')}</div>`;
   h += `<div class="lib">${LIB.filter(t => t.cat === UI.libCat && !t.hidden).map(t => `<button data-act="libAdd" data-t="${t.id}"><span class="gl ${t.cat}">${t.code || t.tag}</span><span>${eh(t.name)}</span></button>`).join('')}</div>`;
   const it = room.items.find(x => x.id === UI.sel && x.wall === i);
@@ -992,15 +993,15 @@ const baseName = () => 'tegora-' + slug(CL().nome) + '-' + today();
 function roomsFor(which) { return which === 'room' ? [R()] : CL().rooms; }
 function exportPdf(which) {
   try {
-    const rooms = roomsFor(which);
+    const rooms = roomsFor(which === 'wall' ? 'room' : which);
     const pb = {};
     for (const r of rooms) for (const p of r.photos) {
       const ph = PHOTOS[p.id]; if (!ph) continue;
       pb[p.id] = { bytes: b64ToBytes(ph.url.split(',')[1]), w: ph.w, h: ph.h };
     }
     if (!pagesOf(rooms)) { toast('Desenhe o contorno de pelo menos um ambiente antes.'); return; }
-    const bytes = buildPdf(projOf(CL(), UNIT, rooms), pb);
-    saveFile(baseName() + (which === 'room' ? '-' + slug(R().name) : '') + '.pdf', bytes);
+    const bytes = buildPdf(projOf(CL(), UNIT, rooms), pb, which === 'wall' ? { wall: S.wall } : null);
+    saveFile(baseName() + (which !== 'all' ? '-' + slug(R().name) : '') + (which === 'wall' ? '-parede-' + wnum(R(), S.wall) : '') + '.pdf', bytes);
   } catch (e) { toast('Falha ao gerar o PDF: ' + e.message); }
 }
 function exportDxf(which) {
